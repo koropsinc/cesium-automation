@@ -3,9 +3,9 @@
 - [Jira Integration](#jira-integration)
   - [Prerequisites](#prerequisites)
   - [Installation on Jira Cloud Instance](#installation-on-jira-cloud-instance)
-  - [Configuring in Cesium](#configuring-in-cesium)
+  - [Configuring the Cesium connection](#configuring-the-cesium-connection)
   - [Configuring Automation Rules in Jira](#configuring-automation-rules-in-jira)
-- [Accessing jira event body in Cesium workflow](#accessing-jira-event-body-in-cesium-workflow)
+  - [Using the Jira issue in a Cesium workflow](#using-the-jira-issue-in-a-cesium-workflow)
   - [Checking Workflow Run History](#checking-workflow-run-history)
   
 
@@ -20,71 +20,59 @@ Cesium Ops gives you the power to use your favorite technology like shell, Pytho
 You can use Cesium Ops to setup workflows and task executors in your infrastructure and then use our Jira integration to trigger the workflows on specific Jira events.
 
 # Jira Integration
-Cesium Ops has built a direct integration with Jira using [Atlassian's Connect framework](https://developer.atlassian.com/cloud/jira/platform/index/#connect-apps). With this integration, its now easier than ever to automate your service requests. 
-Once you install this app on your Jira cloud instance, you need to configure your Jira instance's details inside Cesium Ops.
-Once your app is configured and the 2 way handshake is complete, you can setup automation rules inside the Jira app and see them executed inside your infrastructure in response to Jira tickets.
+Cesium Automation's Jira integration is a Forge app. It pairs Jira JQL queries with Cesium workflows and runs a workflow when a matching issue is created or its status changes.
 
 ## Prerequisites
-
-* You need to be on Jira Cloud. If you are using any other version of Jira and are interested in using Cesium Ops, please contact us. Your jira url must be something like "https://<your-company-name>.atlassian.net"
-
-* You need to signup for and use Cesium Ops.
+* A Jira Cloud site and permission to install apps. A Jira administrator must install and configure the integration.
+* A Cesium tenant with a workflow and a task executor configured to run it.
+* A Cesium tenant app. A Cesium tenant administrator can create one under **Settings → Tenant Apps**. Keep its app ID and secret private.
 
 ## Installation on Jira Cloud Instance
+Ask your Cesium administrator for the Forge app installation link, then have a Jira administrator install **Cesium Automation** on your Jira Cloud site. After installation, the app is available under **Apps → Cesium Automation**. The app's administration settings are also available from Jira's app management screen.
 
-This step must be performed by a Jira cloud admin user.
+## Configuring the Cesium connection
 
-Navigate to the [Cesium Automation page on the Jira Marketplace](https://marketplace.atlassian.com/apps/1229019/cesium-automation). Click on "Get it Now" to install the app on your site. Follow the latest Jira app installation instructions.
+In Jira, open **Apps → Manage apps**, select **Cesium Automation**, then **Configure**. You can also use the app's **…** menu and choose **App settings**.
 
-Once the app is successfully installed, if you open the "Apps" menu on the top, you should see a new menu item that says "Cesium Automation".
-Click on this menu item to load the home page of the Jira-Cesium integration.
-The first time you reach this page, it will show you an set of instructions to configure the automation in Cesium.
-![Jira Cesium Automation Configuration](images/jira/jira-cesium-no-2-way-handshake.png)
+![Open Cesium Automation app settings in Jira](images/jira/jira-forge-manage-settings.png)
 
-## Configuring in Cesium
-* Navigate to your Cesium Ops account and login.
-* On the left menu, navigate to "Settings".
-* On this page, you should see a section called "Jira Cloud URLs"
-* Copy the host part from your Jira URL and paste it into the text area to add new Jira cloud URL and hit save.
+In Cesium, find the tenant reference ID in the `tenantRefId` field in your Tex configuration file. Combine it with the app ID and app secret using this format:
 
-![Configuring Jira URL in Cesium](images/jira/cesium-jira-url-config.png)
+```text
+<TENANT_REF_ID>:<APP_ID>:<APP_SECRET>
+```
+
+Paste this value into the Cesium bearer token field in Jira and select **Save token**. Enter the value without a `Bearer ` prefix; the app adds that prefix when it calls Cesium. The token is stored in Forge's encrypted Secret Store and is never shown again in the settings page. To change it, enter a replacement token and save it. Use **Remove token** to disconnect the site.
+
+![Cesium bearer token settings in Jira](images/jira/jira-forge-save-token.png)
+
+Treat this value like a password. Anyone who has the tenant ID, app ID, and app secret can make API requests as that app for the tenant.
 
 ## Configuring Automation Rules in Jira
 
-Once you install the Jira app and configure the Jira cloud URL in Cesium, the 2 way handshake between Jira and Cesium is complete.
-Now when you navigate back to the Cesium Automation app in Jira, you will see a different screen that allows you to configure automation rules.
+Open **Apps → Cesium Automation**. Jira administrators can add, edit, and delete mappings on the **JQL to workflow mappings** page. For each mapping:
 
-![Cesium Automation in Jira after Cesium config](images/jira/jira-handshake-complete.png)
+1. Enter a name to identify the rule.
+2. Enter a JQL query that selects the Jira issues to handle. Use Jira's issue search to check that the query matches the intended issues.
+3. Enter the Cesium workflow ID. Find the ID in the workflow details in Cesium.
+4. Leave **Enable this mapping** checked to activate it, then select **Save mapping**.
 
-If you don't see this screen after refreshing the browser, make sure you have saved the correct URL in Cesium configuration.
+![Create a JQL-to-workflow mapping in the Cesium Jira app](images/jira/jira-forge-create-jql-workflow-mapping.png)
 
-The primary model of configuring automation rules is to associate events in Jira along with a filtering criteria to a workflow in Cesium.
+Enabled mappings are checked when an issue is created and when its status changes. The workflow runs if the issue matches the mapping's JQL. Other issue updates and comment events do not trigger this integration. Jira event delivery is asynchronous and can take up to three minutes.
 
-You can make the following events and search criteria to a Cesium workflow:
-* [JQL Filter](https://support.atlassian.com/jira-software-cloud/docs/use-advanced-search-with-jira-query-language-jql/): Jira Query Language (JQL) is the query language provided by Atlassian Jira to search for issues and to filter issues. You can setup a JQL after testing it inside the advanced search feature in Jira. Note that the full JQL spec is not supported and only a subset of features are available. Please refer to [Jira documentation for supported JQL queries](https://developer.atlassian.com/cloud/jira/platform/webhooks/#supported-jql-queries).
-* Events: Cesium can listen for events where an issue matching the JQL configured is created or updated and when a comment is added to or updated on an issue which matches the JQL. You can select one or more events based on when you want your script executed.
-* Workflow Id: This is the workflow id of the workflow in Cesium you want to execute whenever an event matching an issue that matches the JQL occurs.
+To test or manually run a saved mapping, enter a Jira issue key (for example, `ABC-42`) or issue ID next to that mapping and select **Run now**. The mapping must be enabled. Use **Edit** to change it or **Delete** to remove it.
 
-![Jira Cesium Automation Rule](images/jira/create-jira-automation-modal.png)
 
-Once you fill in these values and store it, it creates an automation rule and registers this webhook with Jira. Whenever an issue gets created or updated matching the JQL criteria configured in the automation rule, Jira invokes a webhook to Cesium and Cesium will execute mapped workflow on the appropriate tex configured for the workflow. 
-The typical time taken from the issue event occuring in Jira to the workflow getting executed is < 10s.
+## Using the Jira issue in a Cesium workflow
 
-# Accessing jira event body in Cesium workflow
+Configure the Cesium workflow to accept an input named exactly `JIRA_ISSUE`, then pass it to the task that needs the Jira issue key. Reference it in task arguments as `${inputs[JIRA_ISSUE]}`. Both automatic runs and **Run now** send this input as the Jira issue key or ID.
 
-When the issue event occurs in Jira, Jira sends a webhook payload that depends on the event that occured. It has details on the user performing the action, the issue, timestamp, event type etc.
-You can refer to the [Jira documentation on the schema here](https://developer.atlassian.com/cloud/jira/platform/webhooks/#webhook-payload).
-To build a script that successfully runs with the Jira data, the workflow in cesium:
-* Must be configured to be a manually triggered workflow
-* Must have a single input variable called `jira_webhook_body`
-* The input variable must be configured as an argument to some task in your workflow as `${inputs.jira_webhook_body}`
-  
-If these criteria are not met, the workflow might not be executed correctly.
-
-![Example workflow executing in response to Jira event](images/jira/jira-handler-workflow-details.png)
+The integration does not send the full Jira webhook body. It sends `JIRA_ISSUE` and the description `Jira Integration`. 
+Use the issue key with your Jira API or another integration if your workflow needs additional issue details.
 
 ## Checking Workflow Run History
 If you want to see the runs of a workflow, navigate to the workflow details and click on "View History" button on the top right corner of the page.
-The next page will show you each run of the workflow. Clicking on any row will show you details of the specific workflow run. If the run was triggered from the Jira Cesium integration, the description will contain the issue for which this run was triggered and the payload from Jira will be listed as a parameter and is available for debugging.
+The next page will show you each run of the workflow. Clicking on a run shows its details. Jira-triggered runs use the description `Jira Integration`; the `JIRA_ISSUE` input is included with the run parameters and is available for debugging.
 
-![Workflow Run triggered by Jira Cesium Automation](images/jira/jira-cesium-automation-triggered-wfrun.png)
+![Workflow Run triggered by Jira Cesium Automation](images/jira/jira-forge-cesium-automation-triggered-wfrun.png)

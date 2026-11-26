@@ -29,6 +29,7 @@
 - [Tenant Applications](#tenant-applications)
   - [Creating an application](#creating-an-application)
   - [Login and invocation of APIs](#login-and-invocation-of-apis)
+    - [Calling REST APIs with the app token](#calling-rest-apis-with-the-app-token)
     - [Relogin](#relogin)
   - [Executing Workflows without login](#executing-workflows-without-login)
 - [Using with Make.com](#using-with-makecom)
@@ -319,9 +320,9 @@ A workflow run goes through the following lifecycle:
 Cesium allows you to create apps that can be used to invoke workflows on your own.
 
 ## Creating an application
-To create an application, navigate to settings and then to the appliactions settings.
-Click on the create new TenantApp. Enter a name and description
-Once an app is created it shows up in the list with an `appId` and an `appSecret`
+To create an application, sign in as a tenant administrator, open **Settings**, and expand **Tenant Apps**.
+Select **New tenant app**, enter a name and description, and select **Create**. The app appears in the list with an `appId` and an `appSecret`.
+Keep the app secret in a secure secret store. Anyone with the app ID and secret can authenticate as that app for the tenant.
 
 ## Login and invocation of APIs
 ALl APIs require a bearer token for authencation and authorization.
@@ -408,6 +409,27 @@ If this call succeeds, you should get a response like this:
 ```
 If there are errors, they will be enumerated under error.
 
+### Calling REST APIs with the app token
+
+The app login response's `bearerToken` already starts with `Bearer `. Send that value unchanged in the `Authorization` header when calling a REST endpoint. For example, exchange the app credentials for a token and list workflows:
+
+```bash
+CESIUM_API_URL="https://app.cesiumautomation.com/cesium"
+
+BEARER_TOKEN=$(curl -sS -X POST "$CESIUM_API_URL/api/v1/app/login" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "tenantRefId": "<TENANT_REF_ID>",
+    "appId": "<APP_ID>",
+    "appSecret": "<APP_SECRET>"
+  }' | jq -r '.bearerToken')
+
+curl "$CESIUM_API_URL/api/v1/workflows" \
+  -H "Authorization: $BEARER_TOKEN"
+```
+
+Replace the placeholders with your tenant reference ID and the credentials shown under **Settings → Tenant Apps**. The token is temporary; if it expires, log in again to get a new one. Do not add another `Bearer ` prefix when using the `bearerToken` field directly.
+
 ### Relogin
 The JWT token is valid for a fixed duration of time and will expire after some time. This will give you a response of 403 forbidden. When this happens, just do a relogin and get a new bearer token.
 
@@ -453,4 +475,3 @@ Here are the steps to follow:
      ![HTTP Request Part 2](images/make/http_request_part_2.png)
    - Click On Save
 1. Save the scenario and run it. This should create a new workflow run in Cesium which execute your script on your infrastructure.
- 

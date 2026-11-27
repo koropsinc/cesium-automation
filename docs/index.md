@@ -32,6 +32,7 @@
     - [Calling REST APIs with the app token](#calling-rest-apis-with-the-app-token)
     - [Relogin](#relogin)
   - [Executing Workflows without login](#executing-workflows-without-login)
+- [User API Tokens](#user-api-tokens)
 - [Using with Make.com](#using-with-makecom)
 - 
 # Cesium Automation
@@ -453,6 +454,77 @@ Body:<br>
 
 In this payload, `input` is the name of an input parameter that the workflow has.<br> 
 If your workflow does not have any inputs, just keep the description or use an empty `{}` json payload.
+
+# User API Tokens
+
+User API tokens let an integration call Cesium's REST API as a selected Cesium user. Workflow listing and execution use that user's workflow permissions, and run history records the associated user's name and email.
+
+Only a tenant administrator can create or revoke these tokens. The selected user cannot create their own token through this page.
+
+## Create or revoke a token
+
+1. Sign in to Cesium as a tenant administrator.
+2. Open **Settings** and expand **User API Tokens**.
+3. Choose a different user from the dropdown, enter a token name, and select **Create token**.
+4. Copy and securely store the token when it appears. The secret is only shown once.
+5. To revoke a token, select **Revoke** beside it in the token list.
+
+Send the token in the `Authorization` header as a bearer token:
+
+```http
+Authorization: Bearer <TOKEN>
+```
+
+The token remains associated with the selected user. It does not grant access beyond that user's workflow permissions.
+
+## List workflows
+
+Use `GET /api/v1/workflows` to list workflows. The maximum `size` is `200`. The other query parameters are optional: `search`, `workspaceId`, `taskExecutorId`, and `lastRunStatus`.
+
+```bash
+API_BASE="https://app.cesiumautomation.com/cesium/api/v1"
+TOKEN="<TOKEN_FROM_SETTINGS>"
+TEX_ID="<TASK_EXECUTOR_ID>"
+WORKSPACE_ID="<WORKSPACE_ID>"
+
+curl --get "$API_BASE/workflows" \
+  --data-urlencode "size=200" \
+  --data-urlencode "taskExecutorId=$TEX_ID" \
+  --data-urlencode "workspaceId=$WORKSPACE_ID" \
+  --header "Accept: application/json" \
+  --header "Authorization: Bearer $TOKEN"
+```
+
+Remove either `--data-urlencode` line if you do not need that filter. To request every workflow the user can read, omit both workspace and task executor filters.
+
+The response is paginated. Use `pageInfo.nextPageCursor` from the response as the `after` query parameter to get the next page. Use `pageInfo.prevPageCursor` as `before` to get the previous page. For example, add `--data-urlencode "after=<NEXT_PAGE_CURSOR>"` to the command above. The endpoint uses cursors; it does not use a `page` parameter.
+
+## Execute a workflow
+
+Use `POST /api/v1/workflow/<WORKFLOW_ID>/execute`. The user associated with the token must have permission to run the workflow. Include `description` and any inputs defined by the workflow:
+
+```bash
+WORKFLOW_ID="<WORKFLOW_ID>"
+
+curl --location "$API_BASE/workflow/$WORKFLOW_ID/execute" \
+  --header "Content-Type: application/json" \
+  --header "Accept: application/json" \
+  --header "Authorization: Bearer $TOKEN" \
+  --data '{
+    "description": "First TaskExecutor",
+    "input": "value for the workflow input named input"
+  }'
+```
+
+Replace `input` with the exact name of an input defined by your workflow. If the workflow has no required inputs, send a description or an empty JSON object:
+
+```json
+{"description":"Started by an integration"}
+```
+
+## View the run
+
+Open the workflow's **View History** page to see the execution. A run started with a user API token is attributed to the selected user, including their name and email.
 
 # Using with Make.com
 
